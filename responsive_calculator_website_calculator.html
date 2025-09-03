@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Responsive Calculator</title>
+  <style>
+    :root{
+      --bg:#0f1724; --panel:#0b1220; --accent:#7c3aed; --muted:#94a3b8; --btn:#0b1228; --glass: rgba(255,255,255,0.04);
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial}
+    body{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#071023 0%,#081029 100%);padding:28px;color:#e6eef8}
+    .app{width:360px;max-width:95vw;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:18px;padding:18px;box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    header h1{font-size:16px;margin:0}
+    .theme-toggle{cursor:pointer;border:0;background:transparent;color:var(--muted);font-weight:600}
+
+    .screen{background:var(--panel);padding:14px;border-radius:12px;min-height:84px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:6px}
+    .small{font-size:13px;color:var(--muted);opacity:0.9;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+    .big{font-size:28px;font-weight:600;word-break:break-all}
+
+    .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+    button.key{padding:14px;border-radius:10px;border:0;background:var(--btn);color:#dbeafe;font-size:16px;cursor:pointer;box-shadow:0 6px 12px rgba(2,6,23,0.45)}
+    button.key.op{background:linear-gradient(180deg,var(--accent),#5b21b6);color:white}
+    button.key.fn{background:var(--glass);color:var(--muted);}
+    button.key.zero{grid-column:span 2}
+    button.key:active{transform:translateY(1px)}
+
+    .footer{margin-top:12px;font-size:12px;color:var(--muted);text-align:center}
+
+    /* Light theme support */
+    .light{--bg:#f6f8fc;--panel:#ffffff;--accent:#4f46e5;--muted:#475569;--btn:#eef2ff;color-scheme:light;color:#0b1220}
+    .light body{background:var(--bg)}
+
+    @media (max-width:420px){.app{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="app" id="app">
+    <header>
+      <h1>Calculator</h1>
+      <div>
+        <button class="theme-toggle" id="themeBtn" aria-label="Toggle theme">🌗</button>
+      </div>
+    </header>
+
+    <section class="screen" aria-live="polite">
+      <div class="small" id="history">&nbsp;</div>
+      <div class="big" id="display">0</div>
+    </section>
+
+    <section class="keys" role="group" aria-label="calculator keys">
+      <button class="key fn" data-action="mc">MC</button>
+      <button class="key fn" data-action="mr">MR</button>
+      <button class="key fn" data-action="mplus">M+</button>
+      <button class="key op" data-value="/">÷</button>
+
+      <button class="key fn" data-action="clear">C</button>
+      <button class="key fn" data-action="back">⌫</button>
+      <button class="key fn" data-action="percent">% </button>
+      <button class="key op" data-value="*">×</button>
+
+      <button class="key" data-value="7">7</button>
+      <button class="key" data-value="8">8</button>
+      <button class="key" data-value="9">9</button>
+      <button class="key op" data-value="-">−</button>
+
+      <button class="key" data-value="4">4</button>
+      <button class="key" data-value="5">5</button>
+      <button class="key" data-value="6">6</button>
+      <button class="key op" data-value="+">+</button>
+
+      <button class="key" data-value="1">1</button>
+      <button class="key" data-value="2">2</button>
+      <button class="key" data-value="3">3</button>
+      <button class="key op" data-action="equals">=</button>
+
+      <button class="key zero" data-value="0">0</button>
+      <button class="key" data-value=".">.</button>
+      <button class="key fn" data-action="paren">( )</button>
+    </section>
+
+    <div class="footer">Keyboard supported — use numbers, + - * /, Enter (=), Backspace.</div>
+  </main>
+
+  <script>
+    (function(){
+      const app = document.getElementById('app');
+      const displayEl = document.getElementById('display');
+      const historyEl = document.getElementById('history');
+      const keys = document.querySelectorAll('.key');
+      const themeBtn = document.getElementById('themeBtn');
+
+      let expr = '';
+      let memory = 0;
+
+      function updateDisplay(){
+        displayEl.textContent = expr || '0';
+        historyEl.textContent = expr.length>40 ? expr.slice(0,40)+'…' : '\u00A0';
+      }
+
+      function safeEval(input){
+        // only allow numbers, operators, parentheses and decimal
+        if(!/^[0-9+\-*/().%\s]*$/.test(input)) throw new Error('Invalid characters');
+        // replace multiple % occurrences: treat a%b as a*(b/100)
+        // Simple percent handling: convert x% to (x/100)
+        const replaced = input.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+        // Use Function for calculation (lightweight). This is intended for a local static site.
+        // For production consider a proper parser.
+        return Function('return (' + replaced + ')')();
+      }
+
+      function pressValue(v){
+        // avoid leading multiple zeros
+        expr += v;
+        updateDisplay();
+      }
+
+      function doClear(){ expr=''; updateDisplay(); }
+      function doBack(){ expr = expr.slice(0,-1); updateDisplay(); }
+
+      function doPercent(){ expr += '%'; updateDisplay(); }
+
+      function doParen(){
+        // smart paren: add '(' if counts equal or last is operator, else ')'
+        const open = (expr.match(/\(/g)||[]).length;
+        const close = (expr.match(/\)/g)||[]).length;
+        const last = expr.slice(-1);
+        if(open===close || /[+\-*/(]/.test(last)||expr==='') expr += '(';
+        else expr += ')';
+        updateDisplay();
+      }
+
+      function doEquals(){
+        try{
+          const result = safeEval(expr);
+          historyEl.textContent = expr + ' =';
+          expr = String(result);
+          updateDisplay();
+        }catch(e){
+          displayEl.textContent = 'Error';
+          setTimeout(()=>{ updateDisplay(); },900);
+        }
+      }
+
+      function memoryStoreAdd(){
+        try{ const val = Number(safeEval(expr||'0')); memory += val; }catch(e){}
+      }
+      function memoryRecall(){ expr = String(memory); updateDisplay(); }
+      function memoryClear(){ memory = 0; }
+
+      keys.forEach(k=>{
+        k.addEventListener('click', ()=>{
+          const v = k.dataset.value;
+          const action = k.dataset.action;
+          if(v) pressValue(v);
+          else if(action){
+            if(action==='clear') doClear();
+            if(action==='back') doBack();
+            if(action==='percent') doPercent();
+            if(action==='paren') doParen();
+            if(action==='equals') doEquals();
+            if(action==='mplus') memoryStoreAdd();
+            if(action==='mr') memoryRecall();
+            if(action==='mc') memoryClear();
+          }
+        });
+      });
+
+      // Keyboard support
+      window.addEventListener('keydown',(e)=>{
+        if(e.key.match(/^[0-9]$/)) pressValue(e.key);
+        if(['+','-','*','/','(',')','.'].includes(e.key)) pressValue(e.key);
+        if(e.key === 'Enter') { e.preventDefault(); doEquals(); }
+        if(e.key === 'Backspace') doBack();
+        if(e.key === 'Escape') doClear();
+      });
+
+      // Theme toggle
+      let light=false;
+      themeBtn.addEventListener('click', ()=>{
+        light = !light; document.documentElement.classList.toggle('light', light);
+        themeBtn.textContent = light? '🌞':'🌗';
+      });
+
+      // initialize
+      updateDisplay();
+    })();
+  </script>
+</body>
+</html>
